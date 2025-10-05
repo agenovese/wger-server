@@ -22,14 +22,38 @@ REQUIREMENTS_REQUIRED_KEYS = [
 ]
 REQUIREMENTS_RULES_KEYS = [
     'weight',
+    'max_weight',
     'repetitions',
+    'max_repetitions',
     'rir',
+    'max_rir',
     'rest',
+    'max_rest',
 ]
 
 
 def validate_requirements(value: dict | None):
-    """Validates the requirements field."""
+    """
+    Validates the requirements field for progression configurations.
+
+    Requirements define which logged performance metrics must be achieved before
+    a progression rule applies.
+
+    Args:
+        value: JSON dict with format {"rules": ["field1", "field2", ...]}, or None
+
+    Valid requirement fields:
+        - Minimum thresholds: weight, repetitions, rir, rest
+        - Maximum thresholds: max_weight, max_repetitions, max_rir, max_rest
+
+    Raises:
+        ValidationError: If requirements structure is invalid or contains invalid field names
+
+    Examples:
+        {"rules": ["max_repetitions"]} - requires hitting top of rep range
+        {"rules": ["repetitions", "max_weight"]} - requires min reps AND max weight
+        {"rules": ["weight", "rir"]} - requires min weight AND min RiR (backward compatible)
+    """
 
     if value is None:
         return

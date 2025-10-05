@@ -393,9 +393,11 @@ class SlotEntry(models.Model):
                 # logger.debug(f'Requirements for {field} in iteration {i}: {requirements.rules}')
                 for log in log_data:
                     all_fields_met = all(
-                        getattr(log, req_field) is not None
-                        and getattr(log, req_field)
-                        >= getattr(self, f'calculate_{req_field}')(max_iterations[req_field])
+                        getattr(log, req_field.replace('max_', '')) is not None
+                        and getattr(log, req_field.replace('max_', ''))
+                        >= getattr(self, f'calculate_{req_field.replace("_", "")}')(
+                            max_iterations[req_field]
+                        )
                         for req_field in requirements.rules
                     )
                     # logger.debug(f'all_fields_met for {field} in iteration {i}: {all_fields_met}')

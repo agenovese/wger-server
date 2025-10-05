@@ -89,6 +89,15 @@ class BaseConfigSerializer(serializers.ModelSerializer):
         validators=[validate_requirements],
         allow_null=True,
         required=False,
+        help_text=(
+            'Progression requirements as JSON. Defines which logged performance metrics '
+            'must be achieved before this progression rule applies. '
+            'Format: {"rules": ["field1", "field2", ...]}. '
+            'Valid fields: weight, max_weight, repetitions, max_repetitions, '
+            'rir, max_rir, rest, max_rest. '
+            'Example: {"rules": ["max_repetitions", "weight"]} requires hitting '
+            'max reps AND min weight before progressing.'
+        ),
     )
 
 
