@@ -629,6 +629,285 @@ class SlotEntryTestCase(WgerTestCase):
         set_config.save()
         self.assertIsNone(cache.get(key))
 
+    # T010: Test progression requires max_repetitions to be met
+    def test_progression_requires_max_repetitions(self):
+        """
+        Test that progression only occurs when max_repetitions requirement is met
+        """
+        self.slot_entry.weight_rounding = 2.5
+        self.slot_entry.repetition_rounding = 1
+        self.slot_entry.save()
+
+        # Setup: 8-12 rep range
+        RepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=8).save()
+        MaxRepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=12).save()
+
+        # Initial weight: 100kg
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=1,
+            value=100,
+            operation=OperationChoices.REPLACE,
+        ).save()
+
+        # Progression: +2.5kg when max_repetitions requirement is met
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=2,
+            value=2.5,
+            operation=OperationChoices.PLUS,
+            step=StepChoices.ABSOLUTE,
+            requirements={'rules': ['max_repetitions']},
+        ).save()
+
+        # Log iteration 1: 10 reps (below max of 12)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=1,
+            weight=100,
+            repetitions=10,
+        ).save()
+
+        # Check iteration 2: weight should NOT progress (only did 10 reps, not 12)
+        config_data_2 = self.slot_entry.get_config_data(2)
+        self.assertEqual(config_data_2.weight, Decimal(100))
+
+        # Log iteration 2: 12 reps (at max)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=2,
+            weight=100,
+            repetitions=12,
+        ).save()
+
+        # Check iteration 3: weight SHOULD progress (hit 12 reps)
+        config_data_3 = self.slot_entry.get_config_data(3)
+        self.assertEqual(config_data_3.weight, Decimal(102.5))
+
+    # T011: Test progression requires max_rir to be met
+    def test_progression_requires_max_rir(self):
+        """
+        Test that progression only occurs when max_rir requirement is met
+        """
+        self.slot_entry.weight_rounding = 2.5
+        self.slot_entry.save()
+
+        # Setup: RiR range 2-4
+        RiRConfig(slot_entry=self.slot_entry, iteration=1, value=2).save()
+        # wger
+        from wger.manager.models import MaxRiRConfig
+
+        MaxRiRConfig(slot_entry=self.slot_entry, iteration=1, value=4).save()
+
+        # Initial weight: 100kg
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=1,
+            value=100,
+            operation=OperationChoices.REPLACE,
+        ).save()
+
+        # Progression: +2.5kg when max_rir requirement is met
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=2,
+            value=2.5,
+            operation=OperationChoices.PLUS,
+            requirements={'rules': ['max_rir']},
+        ).save()
+
+        # Log iteration 1: RiR of 2 (bottom of range)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=1,
+            weight=100,
+            rir=2,
+        ).save()
+
+        # Check iteration 2: weight should NOT progress (only RiR 2, not 4)
+        config_data_2 = self.slot_entry.get_config_data(2)
+        self.assertEqual(config_data_2.weight, Decimal(100))
+
+        # Log iteration 2: RiR of 4 (top of range)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=2,
+            weight=100,
+            rir=4,
+        ).save()
+
+        # Check iteration 3: weight SHOULD progress (hit RiR 4)
+        config_data_3 = self.slot_entry.get_config_data(3)
+        self.assertEqual(config_data_3.weight, Decimal(102.5))
+
+    # T012: Test progression requires max_weight to be met
+    def test_progression_requires_max_weight(self):
+        """
+        Test that progression only occurs when max_weight requirement is met
+        """
+        self.slot_entry.weight_rounding = 2.5
+        self.slot_entry.repetition_rounding = 1
+        self.slot_entry.save()
+
+        # Setup: Weight range 100-110kg
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=1,
+            value=100,
+            operation=OperationChoices.REPLACE,
+        ).save()
+        MaxWeightConfig(slot_entry=self.slot_entry, iteration=1, value=110).save()
+
+        # Initial reps: 8
+        RepetitionsConfig(
+            slot_entry=self.slot_entry,
+            iteration=1,
+            value=8,
+            operation=OperationChoices.REPLACE,
+        ).save()
+
+        # Progression: +2 reps when max_weight requirement is met
+        RepetitionsConfig(
+            slot_entry=self.slot_entry,
+            iteration=2,
+            value=2,
+            operation=OperationChoices.PLUS,
+            requirements={'rules': ['max_weight']},
+        ).save()
+
+        # Log iteration 1: 105kg (below max of 110)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=1,
+            weight=105,
+            repetitions=8,
+        ).save()
+
+        # Check iteration 2: reps should NOT progress (only did 105kg, not 110)
+        config_data_2 = self.slot_entry.get_config_data(2)
+        self.assertEqual(config_data_2.repetitions, Decimal(8))
+
+        # Log iteration 2: 110kg (at max)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=2,
+            weight=110,
+            repetitions=8,
+        ).save()
+
+        # Check iteration 3: reps SHOULD progress (hit 110kg)
+        config_data_3 = self.slot_entry.get_config_data(3)
+        self.assertEqual(config_data_3.repetitions, Decimal(10))
+
+    # T013: Test mixed min and max requirements (all must be met)
+    def test_progression_requires_mixed_min_max_requirements(self):
+        """
+        Test that progression only occurs when ALL requirements are met (both min and max)
+        """
+        self.slot_entry.weight_rounding = 2.5
+        self.slot_entry.repetition_rounding = 1
+        self.slot_entry.save()
+
+        # Setup: 8-12 reps, 100-110kg
+        RepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=8).save()
+        MaxRepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=12).save()
+        WeightConfig(slot_entry=self.slot_entry, iteration=1, value=100).save()
+        MaxWeightConfig(slot_entry=self.slot_entry, iteration=1, value=110).save()
+
+        # Progression: +5kg when BOTH min repetitions AND max weight are met
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=2,
+            value=5,
+            operation=OperationChoices.PLUS,
+            requirements={'rules': ['repetitions', 'max_weight']},
+        ).save()
+
+        # Log iteration 1: 8 reps (min met) but only 105kg (max NOT met)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=1,
+            weight=105,
+            repetitions=8,
+        ).save()
+
+        # Check iteration 2: weight should NOT progress (max_weight not met)
+        config_data_2 = self.slot_entry.get_config_data(2)
+        self.assertEqual(config_data_2.weight, Decimal(100))
+
+        # Log iteration 2: 8 reps (min met) AND 110kg (max met)
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=2,
+            weight=110,
+            repetitions=8,
+        ).save()
+
+        # Check iteration 3: weight SHOULD progress (both requirements met)
+        config_data_3 = self.slot_entry.get_config_data(3)
+        self.assertEqual(config_data_3.weight, Decimal(105))
+
+    # T014: Test backward compatibility - existing min-only requirements
+    def test_backward_compatibility_min_requirements(self):
+        """
+        Test that existing minimum-only requirements continue to work unchanged
+        """
+        self.slot_entry.weight_rounding = 2.5
+        self.slot_entry.repetition_rounding = 1
+        self.slot_entry.save()
+
+        # Setup with existing pattern (min-only requirements)
+        RepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=8).save()
+        WeightConfig(slot_entry=self.slot_entry, iteration=1, value=100).save()
+
+        # Existing progression pattern: weight requirements (minimum)
+        WeightConfig(
+            slot_entry=self.slot_entry,
+            iteration=2,
+            value=2.5,
+            operation=OperationChoices.PLUS,
+            requirements={'rules': ['weight', 'repetitions']},
+        ).save()
+
+        # Log iteration 1: exactly min reps and weight
+        WorkoutLog(
+            exercise_id=1,
+            user_id=1,
+            routine_id=1,
+            slot_entry=self.slot_entry,
+            iteration=1,
+            weight=100,
+            repetitions=8,
+        ).save()
+
+        # Check iteration 2: weight SHOULD progress (min requirements met, backward compatible)
+        config_data_2 = self.slot_entry.get_config_data(2)
+        self.assertEqual(config_data_2.weight, Decimal(102.5))
+
 
 class SlotEntryDuplicateConfigTestCase(SimpleTestCase):
     def test_duplicate_configs(self):
